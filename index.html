@@ -350,6 +350,21 @@ table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;colo
 .bank-history-balance{display:flex;justify-content:space-between;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-weight:800}
 @media(max-width:620px){.bank-history-row{grid-template-columns:68px 1fr auto;gap:8px}}
 
+
+.salary-input-grid{display:grid;grid-template-columns:minmax(220px,420px);gap:12px;margin-bottom:22px}
+.salary-items-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 10px}
+.salary-items-head strong{display:block;font-size:15px}
+.salary-items-head span{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.salary-items{display:grid;gap:10px}
+.salary-item{display:grid;grid-template-columns:minmax(120px,1fr) minmax(120px,220px) auto;gap:10px;align-items:end;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fbfcfe}
+.salary-item input{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:14px}
+.salary-result{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding:17px 16px;border:1px solid #bfdbfe;border-radius:13px;background:#eff6ff}
+.salary-result span{display:block;font-weight:800}
+.salary-result small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+.salary-result strong{font-size:27px;color:#1d4ed8}
+.salary-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.salary-help{color:var(--muted);font-size:13px;line-height:1.7;margin:0}
+@media(max-width:620px){.salary-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}.salary-item .salary-remove{grid-column:1/-1;width:100%}.salary-result strong{font-size:23px}}
 </style>
 </head>
 <body>
@@ -372,6 +387,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;colo
   <div class="page-tabs">
     <button id="tabRecord" class="page-tab active" onclick="showPage('record')">快速紀錄</button>
     <button id="tabOverview" class="page-tab" onclick="showPage('overview')">資金總覽</button>
+    <button id="tabSalary" class="page-tab" onclick="showPage('salary')">薪資分配</button>
   </div>
 
   <div id="recordPage" class="app-page active">
@@ -427,8 +443,54 @@ table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;colo
       </div>
     </div>
   </div>
+  <div id="salaryPage" class="app-page">
+    <div class="grid">
+      <div class="card span12 monthbar">
+        <div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:4px">薪資分配月份</div>
+          <div class="month-label" id="salaryMonthTitle"></div>
+        </div>
+        <div class="month-controls">
+          <button class="secondary small" onclick="moveSalaryMonth(-1)">← 上月</button>
+          <input id="salaryMonthPicker" type="month" />
+          <button class="secondary small" onclick="moveSalaryMonth(1)">下月 →</button>
+          <button class="secondary small" onclick="goSalaryCurrentMonth()">回本月</button>
+        </div>
+      </div>
+      <div class="card span12">
+        <div class="section-title">
+          <h2>薪資分配</h2>
+          <span>輸入薪資與預計分配項目</span>
+        </div>
+        <div class="salary-input-grid">
+          <div class="field">
+            <label for="salaryAmount">本月薪資</label>
+            <input id="salaryAmount" type="number" min="0" step="1" inputmode="numeric" placeholder="請輸入薪資金額" oninput="updateSalaryRemainder()" />
+          </div>
+        </div>
+        <div class="salary-items-head">
+          <div><strong>分配項目</strong><span>可自行修改名稱與金額</span></div>
+          <button class="secondary small" onclick="addSalaryItem()">＋ 新增項目</button>
+        </div>
+        <div id="salaryItems" class="salary-items"></div>
+        <div class="salary-result">
+          <div><span>剩餘金額</span><small>薪資－各項目金額</small></div>
+          <strong id="salaryRemainder">$0</strong>
+        </div>
+        <div class="salary-actions">
+          <button onclick="saveSalaryAllocation()">儲存本月分配</button>
+          <span id="salarySaveNote" class="sync-note">尚未儲存本次修改</span>
+        </div>
+      </div>
+      <div class="card span12">
+        <div class="section-title"><h2>計算方式</h2></div>
+        <p class="salary-help">剩餘金額＝本月薪資－所有分配項目的金額。每個月份會分開保存，不會覆蓋其他月份的分配紀錄。</p>
+      </div>
+    </div>
+  </div>
+
   <div class="footer-note">主要資料儲存在 Supabase 雲端，同一帳號在手機、電腦與不同瀏覽器會讀取同一份紀錄；瀏覽器 LocalStorage 僅作為暫存與離線備援。建議仍定期匯出 Excel。</div>
-  <div class="app-version" id="appVersion">版本：2026.11.20.0947</div>
+  <div class="app-version" id="appVersion">版本：2026.12.11.1433</div>
 </div>
 
 <div id="authGate" class="auth-gate">
@@ -540,7 +602,7 @@ const seed={
   transactions:[]
 };
 function emptyAccountData(){
-  return {banks:[],cards:[],transactions:[]};
+  return {banks:[],cards:[],transactions:[],salaryAllocations:{}};
 }
 
 const cfg=window.FINANCE_CONFIG||{};
@@ -575,6 +637,7 @@ function migrate(v){
   v.cards=Array.isArray(v.cards)?v.cards:[];
   v.transactions=Array.isArray(v.transactions)?v.transactions:[];
   v.banks=Array.isArray(v.banks)?v.banks:[];
+  v.salaryAllocations=v.salaryAllocations&&typeof v.salaryAllocations==='object'?v.salaryAllocations:{};
   v.cards=v.cards.map(c=>({
     ...c,
     paidMonths:Array.isArray(c.paidMonths)?c.paidMonths:[]
@@ -872,8 +935,14 @@ function cardUseMonth(t){
 let bankTotalVisible=localStorage.getItem('finance-bank-total-visible')==='1';
 function showPage(page){
  const record=page==='record';
- recordPage.classList.toggle('active',record);overviewPage.classList.toggle('active',!record);
- tabRecord.classList.toggle('active',record);tabOverview.classList.toggle('active',!record);
+ const overview=page==='overview';
+ recordPage.classList.toggle('active',record);
+ overviewPage.classList.toggle('active',overview);
+ salaryPage.classList.toggle('active',page==='salary');
+ tabRecord.classList.toggle('active',record);
+ tabOverview.classList.toggle('active',overview);
+ tabSalary.classList.toggle('active',page==='salary');
+ if(page==='salary')renderSalaryAllocation();
  window.scrollTo({top:0,behavior:'smooth'});
 }
 function toggleBankTotal(){
@@ -881,6 +950,85 @@ function toggleBankTotal(){
  localStorage.setItem('finance-bank-total-visible',bankTotalVisible?'1':'0');
  render();
 }
+
+let salaryItemCounter=0;
+function salaryDataForMonth(month=selectedMonth){
+  const saved=data.salaryAllocations?.[month];
+  if(saved&&typeof saved==='object'){
+    return {
+      salary:Number(saved.salary||0),
+      items:Array.isArray(saved.items)?saved.items.map(x=>({name:String(x.name||''),amount:Number(x.amount||0)})):[]
+    };
+  }
+  return {salary:0,items:[{name:'項目一',amount:0},{name:'項目二',amount:0},{name:'項目三',amount:0},{name:'項目四',amount:0}]};
+}
+function renderSalaryAllocation(){
+  salaryMonthPicker.value=selectedMonth;
+  salaryMonthTitle.textContent=monthText(selectedMonth);
+  const saved=salaryDataForMonth();
+  salaryAmount.value=saved.salary||'';
+  salaryItems.innerHTML='';
+  saved.items.forEach(item=>appendSalaryItem(item.name,item.amount));
+  if(!saved.items.length)appendSalaryItem('',0);
+  updateSalaryRemainder();
+  salarySaveNote.textContent='顯示此月份已儲存的分配資料';
+}
+function appendSalaryItem(name='',amount=0){
+  const id=++salaryItemCounter;
+  const row=document.createElement('div');
+  row.className='salary-item';
+  row.dataset.salaryItem='1';
+  row.innerHTML=`
+    <div class="field"><label>項目名稱</label><input class="salary-item-name" type="text" maxlength="40" placeholder="例如：房租、存款、交通費" value="${esc(name)}" oninput="updateSalaryRemainder()"></div>
+    <div class="field"><label>分配金額</label><input class="salary-item-amount" type="number" min="0" step="1" inputmode="numeric" placeholder="0" value="${Number(amount)||''}" oninput="updateSalaryRemainder()"></div>
+    <button type="button" class="danger small salary-remove" onclick="removeSalaryItem(this)">刪除項目</button>`;
+  salaryItems.appendChild(row);
+}
+function addSalaryItem(){appendSalaryItem('',0);updateSalaryRemainder()}
+function removeSalaryItem(button){
+  const row=button.closest('.salary-item');
+  if(row)row.remove();
+  updateSalaryRemainder();
+}
+function readSalaryForm(){
+  const items=[...salaryItems.querySelectorAll('.salary-item')].map(row=>({
+    name:row.querySelector('.salary-item-name').value.trim(),
+    amount:Math.max(0,Number(row.querySelector('.salary-item-amount').value)||0)
+  }));
+  return {salary:Math.max(0,Number(salaryAmount.value)||0),items};
+}
+function updateSalaryRemainder(){
+  if(!salaryAmount||!salaryItems)return;
+  const form=readSalaryForm();
+  const allocated=form.items.reduce((sum,item)=>sum+item.amount,0);
+  const remainder=form.salary-allocated;
+  salaryRemainder.textContent=money(remainder);
+  salaryRemainder.style.color=remainder<0?'var(--bad)':'#1d4ed8';
+  salarySaveNote.textContent=remainder<0?'分配金額已超過薪資，請確認':'修改後請按「儲存本月分配」保存';
+}
+async function saveSalaryAllocation(){
+  const form=readSalaryForm();
+  if(form.items.some(item=>item.amount<0)||form.salary<0)return toast('金額不可小於 0');
+  data.salaryAllocations=data.salaryAllocations||{};
+  data.salaryAllocations[selectedMonth]=form;
+  await save(true);
+  salarySaveNote.textContent='本月薪資分配已儲存';
+}
+function moveSalaryMonth(delta){
+  let [y,m]=selectedMonth.split('-').map(Number);
+  m+=delta;if(m<1){m=12;y--}if(m>12){m=1;y++}
+  selectedMonth=`${y}-${String(m).padStart(2,'0')}`;
+  render();
+  renderSalaryAllocation();
+}
+function goSalaryCurrentMonth(){
+  selectedMonth=currentMonth();
+  render();
+  renderSalaryAllocation();
+}
+salaryMonthPicker.addEventListener('change',()=>{
+  if(salaryMonthPicker.value){selectedMonth=salaryMonthPicker.value;render();renderSalaryAllocation()}
+});
 
 function render(){
   monthPicker.value=selectedMonth;
